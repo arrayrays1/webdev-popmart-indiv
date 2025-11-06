@@ -221,7 +221,7 @@ $(function () {
       $.ajax({
         type: "POST",
         url: "/website-popmart/db/signup_process.php", // backend file to handle insert
-        data: $(form).serialize(),
+        data: $(form).serialize() + '&csrf_token=' + encodeURIComponent(window.CSRF_TOKEN),
         success: function (response) {
           const res = response.trim();
           if (res === "success") {
@@ -276,7 +276,7 @@ $(function () {
       $.ajax({
         type: "POST",
         url: "/website-popmart/db/login_process.php",
-        data: $(form).serialize(),
+        data: $(form).serialize() + '&csrf_token=' + encodeURIComponent(window.CSRF_TOKEN),
         success: function (response) {
           const res = response.trim();
           if (res === "success") {

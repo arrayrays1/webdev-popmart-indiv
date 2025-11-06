@@ -9,6 +9,7 @@ $(document).on('click', '#logoutBtn', function(e) {
         $.ajax({
             type: 'POST',
             url: '/website-popmart/db/logout_process.php',
+            data: { csrf_token: window.CSRF_TOKEN },
             success: function(response) {
                 // reload the page to update the header
                 location.reload();
@@ -42,7 +43,7 @@ $(document).on('click', 'a[href$="/cart.php"], a[href$="cart.php"]', function(e)
 // Add-to-cart modal and AJAX
 $(function(){
     function peso(n){ return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(n); }
-    function clampQty(q, max){ q = parseInt(q||'1',10); if(isNaN(q)||q<1) q=1; if(max && q>max) q=max; return q; }
+    function clampQty(q, max){ q = parseInt(q||'1',10); if(isNaN(q)||q<1) q=1; if(typeof max==='number' && max>0 && q>max) q=max; return q; }
     function updateCartBadge(){
         $.get('/website-popmart/db/cart_count.php', function(r){
             if (typeof r === 'string') { try { r = JSON.parse(r); } catch(_e) { r = { count: 0 }; } }
@@ -69,38 +70,60 @@ $(function(){
         const title = $card.find('h5').text().trim();
         const img = $card.find('img').attr('src');
         const unitPrice = parseFloat($(this).data('price')) || parseFloat(($card.find('.card-text').text().replace(/[^0-9.]/g,'')));
-        const stock = parseInt($(this).data('stock')) || 25;
+        const stock = parseInt($(this).data('stock')); // accurate stock from DB; if NaN -> treat as 0
+        const safeStock = isNaN(stock) ? 0 : stock;
 
         $('#cartModalProductId').val(productId);
         $('#cartModalUnitPrice').val(unitPrice);
         $('#cartModalTitle').text(title);
         $('#cartModalImage').attr('src', img);
         $('#cartModalPrice').text(peso(unitPrice));
-        $('#cartModalStock').text('Stock Remaining: ' + stock);
-        $('#qtyInput').val(1);
-        $('#cartModalTotal').text(peso(unitPrice));
+        if (safeStock <= 0) {
+            $('#cartModalStock').text('Out of stock');
+            $('#confirmAddToCartBtn').prop('disabled', true);
+            $('#qtyInput').val(0);
+            $('#cartModalTotal').text(peso(0));
+        } else {
+            $('#cartModalStock').text('Stock Remaining: ' + safeStock);
+            $('#confirmAddToCartBtn').prop('disabled', false);
+            $('#qtyInput').val(1);
+            $('#cartModalTotal').text(peso(unitPrice));
+        }
         var atcModal = new bootstrap.Modal(document.getElementById('addToCartModal'));
         atcModal.show();
+        $('#qtyInput').data('max', safeStock);
     });
 
     function recalc(){
-        const qty = clampQty($('#qtyInput').val());
+        const max = parseInt($('#qtyInput').data('max')) || 0;
+        const qty = clampQty($('#qtyInput').val(), max);
         const unit = parseFloat($('#cartModalUnitPrice').val());
         $('#qtyInput').val(qty);
         $('#cartModalTotal').text(peso(qty * unit));
+        $('#confirmAddToCartBtn').prop('disabled', max <= 0 || qty < 1);
     }
-    $(document).on('click', '#qtyMinus', function(){ $('#qtyInput').val(clampQty($('#qtyInput').val())-1); recalc(); });
-    $(document).on('click', '#qtyPlus', function(){ $('#qtyInput').val(clampQty($('#qtyInput').val())+1); recalc(); });
+    $(document).on('click', '#qtyMinus', function(){
+        const max = parseInt($('#qtyInput').data('max')) || 0;
+        $('#qtyInput').val(clampQty(($('#qtyInput').val()-1), max));
+        recalc();
+    });
+    $(document).on('click', '#qtyPlus', function(){
+        const max = parseInt($('#qtyInput').data('max')) || 0;
+        $('#qtyInput').val(clampQty(($('#qtyInput').val()-0)+1, max));
+        recalc();
+    });
     $(document).on('input', '#qtyInput', recalc);
 
     // Confirm add to cart
     $(document).on('click', '#confirmAddToCartBtn', function(){
         const productId = $('#cartModalProductId').val();
-        const quantity = clampQty($('#qtyInput').val());
+        const max = parseInt($('#qtyInput').data('max')) || 0;
+        const quantity = clampQty($('#qtyInput').val(), max);
+        if (max <= 0 || quantity < 1) { return; }
         $.ajax({
             type: 'POST',
             url: '/website-popmart/db/cart_add.php',
-            data: { product_id: productId, quantity: quantity },
+            data: { product_id: productId, quantity: quantity, csrf_token: window.CSRF_TOKEN },
             dataType: 'json',
             success: function(r){
                 if(r.success){

@@ -39,6 +39,7 @@
       form.addEventListener('submit', function(e){
         e.preventDefault();
         var fd = new FormData(form);
+        try { fd.append('csrf_token', window.CSRF_TOKEN); } catch(e) {}
         fetch('/website-popmart/db/contact_submit.php', { method: 'POST', body: fd })
           .then(function(r){ return r.json().catch(function(){ return { success:false, message:'Invalid response'}; }); })
           .then(function(res){

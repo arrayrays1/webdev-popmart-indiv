@@ -1,4 +1,6 @@
-<?php session_start(); ?>
+<?php 
+  require_once __DIR__ . '/bootstrap.php';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,10 +17,12 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
   <!-- bootstrap css -->
   <link href="/website-popmart/dist/styles.css" rel="stylesheet">
+  <meta name="csrf-token" content="<?php echo htmlspecialchars(csrf_get_token()); ?>">
 </head>
 <body>
 <script>
   window.IS_LOGGED_IN = <?php echo isset($_SESSION['user_id']) ? 'true' : 'false'; ?>;
+  window.CSRF_TOKEN = '<?php echo htmlspecialchars(csrf_get_token()); ?>';
 </script>
 <!-- NAVBAR -->
 <nav id="mainNavbar" class="navbar navbar-expand-lg navbar-light custom-navbar fixed-top">

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
 header('Content-Type: application/json');
 
 if (!isset($_SESSION['user_id'])) {
@@ -11,6 +11,9 @@ if (!isset($_POST['product_id'])) {
     echo json_encode(['success'=>false,'message'=>'Missing product_id']);
     exit;
 }
+
+// CSRF
+if (!csrf_validate($_POST['csrf_token'] ?? '')) { echo json_encode(['success'=>false,'message'=>'Invalid request.']); exit; }
 
 require_once __DIR__ . '/db_connect.php';
 
@@ -30,19 +33,34 @@ try {
         $cartId = $pdo->lastInsertId();
     }
 
-    // read product price
-    $stmt = $pdo->prepare("SELECT price FROM products WHERE id = ? LIMIT 1");
+    // read product price and stock
+    $stmt = $pdo->prepare("SELECT price, stock FROM products WHERE id = ? LIMIT 1");
     $stmt->execute([$productId]);
-    $unitPrice = $stmt->fetchColumn();
+    $prod = $stmt->fetch();
+    $unitPrice = $prod ? $prod['price'] : null;
+    $stock = $prod ? (int)$prod['stock'] : 0;
     
-    if (!$unitPrice) {
+    if ($unitPrice === null) {
         echo json_encode(['success'=>false,'message'=>'Product not found']);
         exit;
     }
 
-    // upsert cart item
-    $stmt = $pdo->prepare("INSERT INTO cart_items (cart_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity), unit_price = VALUES(unit_price)");
-    $success = $stmt->execute([$cartId, $productId, $qty, $unitPrice]);
+    if ($stock <= 0) { echo json_encode(['success'=>false,'message'=>'Out of stock']); exit; }
+
+    // check current quantity in cart
+    $stmt = $pdo->prepare("SELECT quantity FROM cart_items WHERE cart_id=? AND product_id=?");
+    $stmt->execute([$cartId, $productId]);
+    $currentQty = (int)$stmt->fetchColumn();
+    $newQty = min($stock, $currentQty + $qty);
+
+    // upsert cart item with capped quantity
+    if ($currentQty > 0) {
+        $stmt = $pdo->prepare("UPDATE cart_items SET quantity=?, unit_price=? WHERE cart_id=? AND product_id=?");
+        $success = $stmt->execute([$newQty, $unitPrice, $cartId, $productId]);
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO cart_items (cart_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?)");
+        $success = $stmt->execute([$cartId, $productId, min($qty, $stock), $unitPrice]);
+    }
     
     if ($success) {
         echo json_encode(['success'=>true]);
@@ -51,7 +69,8 @@ try {
     }
     
 } catch (PDOException $e) {
-    echo json_encode(['success'=>false,'message'=>'Database error: ' . $e->getMessage()]);
+    error_log('Cart add error: ' . $e->getMessage());
+    echo json_encode(['success'=>false,'message'=>'Server error']);
 }
 ?>
 

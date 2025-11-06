@@ -1,29 +1,36 @@
 <?php
-include __DIR__ . '/db_connect.php';
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/db_connect.php';
 
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-  $email = $_POST['loginEmail'];
-  $password = $_POST['loginPassword'];
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+  echo "Invalid request method"; exit;
+}
 
-  $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
-  $stmt->execute([$email]);
-  $user = $stmt->fetch();
+// CSRF validation
+$csrf = $_POST['csrf_token'] ?? '';
+if (!csrf_validate($csrf)) { echo "invalid_csrf"; exit; }
 
-  if ($user) {
-    if (password_verify($password, $user['password'])) {
-      $_SESSION['user_id'] = $user['id'];
-      $_SESSION['first_name'] = $user['first_name'];
-      $_SESSION['last_name'] = $user['last_name'];
-      $_SESSION['email'] = $user['email'];
-      echo "success";
-    } else {
-      echo "invalid_password";
-    }
+// Input validation
+$email = filter_var($_POST['loginEmail'] ?? '', FILTER_VALIDATE_EMAIL);
+$password = (string)($_POST['loginPassword'] ?? '');
+if (!$email || $password === '') { echo "Invalid request"; exit; }
+
+$stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+$stmt->execute([$email]);
+$user = $stmt->fetch();
+
+if ($user) {
+  if (password_verify($password, $user['password'])) {
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['first_name'] = $user['first_name'];
+    $_SESSION['last_name'] = $user['last_name'];
+    $_SESSION['email'] = $user['email'];
+    echo "success";
   } else {
-    echo "no_user";
+    echo "invalid_password";
   }
 } else {
-  echo "Invalid request method";
+  echo "no_user";
 }
 ?>

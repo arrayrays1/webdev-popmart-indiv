@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 if (!isset($_SESSION['user_id'])) { header('Location: /website-popmart/index.php'); exit; }
 require_once __DIR__ . '/db_connect.php';
 
@@ -19,7 +21,7 @@ try {
     }
 
     // get cart items
-    $stmt = $pdo->prepare("SELECT ci.product_id, ci.quantity, ci.unit_price, p.name, p.image_path FROM cart_items ci JOIN products p ON p.id = ci.product_id WHERE ci.cart_id = ? ORDER BY ci.id DESC");
+    $stmt = $pdo->prepare("SELECT ci.product_id, ci.quantity, ci.unit_price, p.name, p.image_path, p.stock FROM cart_items ci JOIN products p ON p.id = ci.product_id WHERE ci.cart_id = ? ORDER BY ci.id DESC");
     $stmt->execute([$cartId]);
     $rows = $stmt->fetchAll();
 

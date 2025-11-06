@@ -93,6 +93,9 @@ try {
     
     // store PDO connection globally for backward compatibility
     $conn = $pdo;
+    // bootstrap DB singleton for OOP usage
+    require_once __DIR__ . '/Database.php';
+    Database::bootstrap($pdo);
     
 } catch (PDOException $e) {
     // handle connection errors
